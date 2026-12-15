@@ -2,7 +2,7 @@
 
 A high-performance, privacy-focused mobile chat application that runs Large Language Models (LLMs) entirely on-device using React Native and llama.cpp.
 
-[![React Native](https://img.shields.io/badge/React%20Native-0.75.0-blue.svg)](https://reactnative.dev/)
+[![React Native](https://img.shields.io/badge/React%20Native-0.80.0-blue.svg)](https://reactnative.dev/)
 [![llama.cpp](https://img.shields.io/badge/llama.cpp-integrated-green.svg)](https://github.com/ggerganov/llama.cpp)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5.4-blue.svg)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -32,7 +32,7 @@ A high-performance, privacy-focused mobile chat application that runs Large Lang
 ├─────────────────────────────────┤
 │         llama.cpp Engine        │
 ├─────────────────────────────────┤
-│     Local Storage (SQLite)      │
+│     Local Storage (AsyncStorage)│
 └─────────────────────────────────┘
 ```
 
@@ -41,17 +41,17 @@ A high-performance, privacy-focused mobile chat application that runs Large Lang
 - **Frontend**: React Native with TypeScript
 - **LLM Engine**: llama.cpp with native bridges
 - **State Management**: Zustand with persistence
-- **Database**: WatermelonDB + SQLite for conversation storage
-- **Storage**: MMKV for fast key-value storage, AsyncStorage fallback
+- **Database**: AsyncStorage for conversation storage (via `StorageService`)
+- **Storage**: AsyncStorage; MMKV is currently disabled (see the TODOs in `src/state/` and `src/services/StorageService.ts` — re-enable once compatible with React Native 0.80). A WatermelonDB schema exists in `src/models/` but is not wired up.
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
-- Node.js 16+ 
+- Node.js 18+
 - React Native CLI
 - Xcode 14+ (for iOS development)
-- Android Studio with SDK 31+ (for Android development)
+- Android Studio with SDK 35 (for Android development; `compileSdk`/`targetSdk` are 35, `minSdk` is 24)
 - Python 3.8+ (for build scripts)
 
 ### Installation
@@ -90,7 +90,13 @@ A high-performance, privacy-focused mobile chat application that runs Large Lang
 
 ### iOS Setup
 
-1. Open `ios/LlamaChat.xcworkspace` in Xcode
+> **Note:** this repo commits the iOS sources (`ios/LlamaChat/`) and
+> `ios/Podfile`, but no `.xcodeproj` or `.xcworkspace`. An Xcode project
+> for the `LlamaChat` target still needs to be created before the iOS app
+> (or `npm run build:ios`) can be built. The Android project under
+> `android/` is complete as committed.
+
+1. Create/open the Xcode project for the `LlamaChat` target (see note above)
 2. Configure signing & capabilities
 3. Build and run on device or simulator
 
@@ -101,7 +107,7 @@ The iOS implementation uses Objective-C++ bridges in:
 ### Android Setup
 
 1. Ensure Android SDK is properly configured
-2. The app requires minimum SDK 21 (Android 5.0)
+2. The app requires minimum SDK 24 (Android 7.0); compile/target SDK are 35
 3. Native modules are in `android/app/src/main/java/com/llamachat/`
 
 The Android implementation includes:
@@ -150,8 +156,10 @@ src/
 │   ├── LLMService.ts    # LLM integration service
 │   └── StorageService.ts # Data persistence
 ├── state/               # State management
+│   ├── appStore.ts      # App settings/theme state (Zustand)
 │   ├── chatStore.ts     # Chat state (Zustand)
 │   └── llmStore.ts      # LLM configuration state
+├── models/              # WatermelonDB schema/records (not yet wired up)
 ├── native/              # Native bridge interfaces
 │   └── LlamaCppBridge.ts # TypeScript bridge interface
 ├── types/               # TypeScript type definitions
@@ -198,9 +206,9 @@ public class LlamaCppModule extends ReactContextBaseJavaModule {
 ## 💾 Data Management
 
 ### Storage Strategy
-- **Conversations**: Stored in local SQLite database
-- **Messages**: Efficient storage with full-text search
-- **Settings**: Fast access via MMKV
+- **Conversations**: Stored locally via AsyncStorage (`StorageService`)
+- **Messages**: Stored per conversation in AsyncStorage
+- **Settings**: Persisted via Zustand + AsyncStorage (MMKV currently disabled, see TODOs in `src/state/`)
 - **Models**: Bundled with app or downloaded on first run
 
 ### Data Models
@@ -244,7 +252,7 @@ interface Conversation {
 npm test
 
 # Run with coverage
-npm run test:coverage
+npm test -- --coverage
 
 # Run linting
 npm run lint
@@ -258,13 +266,16 @@ npx tsc --noEmit
 ### Android
 ```bash
 npm run build:android
+# Windows: uses android/gradlew.bat. On Linux/macOS use:
+#   cd android && ./gradlew assembleRelease
 # Generates signed APK in android/app/build/outputs/apk/release/
 ```
 
 ### iOS
 ```bash
 npm run build:ios
-# Builds for App Store distribution
+# Builds for App Store distribution (requires the Xcode project noted
+# under "iOS Setup" above)
 ```
 
 ## 🐛 Troubleshooting
@@ -283,7 +294,7 @@ npm run build:ios
 - Enable hardware acceleration
 
 **Build Errors**
-- Clean and rebuild: `npx react-native clean`
+- Clean the Android build: `cd android && ./gradlew clean` (Windows: `gradlew.bat clean`)
 - Reset Metro cache: `npx react-native start --reset-cache`
 - Reinstall dependencies: `rm -rf node_modules && npm install`
 

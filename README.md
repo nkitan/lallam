@@ -58,8 +58,8 @@ A high-performance, privacy-focused mobile chat application that runs Large Lang
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/your-username/llamachat.git
-   cd llamachat
+   git clone https://github.com/nkitan/lallam.git
+   cd lallam
    ```
 
 2. **Install dependencies**
@@ -340,7 +340,3 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 
 **Made with ❤️ for privacy-conscious AI enthusiasts**
-
-## License
-
-MIT — see [LICENSE](LICENSE).

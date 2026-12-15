@@ -340,3 +340,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 
 **Made with ❤️ for privacy-conscious AI enthusiasts**
+
+## License
+
+MIT — see [LICENSE](LICENSE).

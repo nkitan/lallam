@@ -10,7 +10,8 @@
     "test": "jest",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
     "build:android": "cd android && gradlew.bat assembleRelease",
-    "build:ios": "cd ios && xcodebuild -workspace LlamaChat.xcworkspace -scheme LlamaChat -configuration Release -sdk iphoneos build"
+    "build:ios": "cd ios && xcodebuild -workspace LlamaChat.xcworkspace -scheme LlamaChat -configuration Release -sdk iphoneos build",
+    "test:helpers": "node --test tests/helpers.test.ts"
   },
   "dependencies": {
     "@nozbe/watermelondb": "^0.27.1",

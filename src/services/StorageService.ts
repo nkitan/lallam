@@ -26,6 +26,45 @@ const CONVERSATIONS_KEY = 'llamachat_conversations';
 const MESSAGES_PREFIX = 'llamachat_messages_';
 const SETTINGS_KEY = 'llamachat_settings';
 
+const DEFAULT_SETTINGS: AppSettings = {
+  selectedModel: 'default',
+  showPerformanceMetrics: false,
+  autoTitle: true,
+  darkMode: false,
+  autoSave: true,
+  maxConversations: 100,
+  enableNotifications: true,
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isValidConversation = (value: unknown): value is Conversation =>
+  isRecord(value) &&
+  typeof value.id === 'string' &&
+  value.id.length > 0 &&
+  typeof value.title === 'string' &&
+  typeof value.timestamp === 'number';
+
+const isValidMessage = (value: unknown): value is Message =>
+  isRecord(value) &&
+  typeof value.id === 'string' &&
+  typeof value.conversationId === 'string' &&
+  typeof value.text === 'string' &&
+  typeof value.timestamp === 'number';
+
+const sanitizeConversations = (raw: unknown): Conversation[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isValidConversation)
+    .sort((a, b) => b.timestamp - a.timestamp);
+};
+
+const sanitizeMessages = (raw: unknown): Message[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isValidMessage).sort((a, b) => a.timestamp - b.timestamp);
+};
+
 export class StorageService {
   /**
    * Initialize the storage service
@@ -93,8 +132,7 @@ export class StorageService {
       const conversationsData = await storage.getItem(CONVERSATIONS_KEY);
       if (!conversationsData) return [];
       
-      const conversations = JSON.parse(conversationsData);
-      return conversations.sort((a: Conversation, b: Conversation) => b.timestamp - a.timestamp);
+      return sanitizeConversations(JSON.parse(conversationsData));
     } catch (error) {
       console.error('Error loading conversations:', error);
       return [];
@@ -110,8 +148,7 @@ export class StorageService {
       const messagesData = await storage.getItem(messagesKey);
       if (!messagesData) return [];
       
-      const messages = JSON.parse(messagesData);
-      return messages.sort((a: Message, b: Message) => a.timestamp - b.timestamp);
+      return sanitizeMessages(JSON.parse(messagesData));
     } catch (error) {
       console.error('Error loading conversation messages:', error);
       return [];
@@ -163,8 +200,10 @@ export class StorageService {
       
       for (const conversation of conversations) {
         const messages = await this.getConversationMessages(conversation.id);
-        const matchingMessages = messages.filter(m => 
-          m.text.toLowerCase().includes(query.toLowerCase())
+        const normalizedQuery = query.trim().toLowerCase();
+      if (!normalizedQuery) return [];
+      const matchingMessages = messages.filter(m =>
+          m.text.toLowerCase().includes(normalizedQuery)
         );
         allMessages.push(...matchingMessages);
       }
@@ -195,31 +234,23 @@ export class StorageService {
     try {
       const settingsData = await storage.getItem(SETTINGS_KEY);
       if (!settingsData) {
-        // Return default settings
-        return {
-          selectedModel: 'default',
-          showPerformanceMetrics: false,
-          autoTitle: true,
-          darkMode: false,
-          autoSave: true,
-          maxConversations: 100,
-          enableNotifications: true,
-        };
+        return { ...DEFAULT_SETTINGS };
       }
-      
-      return JSON.parse(settingsData);
+
+      const parsed = JSON.parse(settingsData);
+      if (!isRecord(parsed)) return { ...DEFAULT_SETTINGS };
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        maxConversations:
+          typeof parsed.maxConversations === 'number' && parsed.maxConversations > 0
+            ? Math.min(1000, Math.floor(parsed.maxConversations))
+            : DEFAULT_SETTINGS.maxConversations,
+      };
     } catch (error) {
       console.error('Error loading settings:', error);
       // Return default settings on error
-      return {
-        selectedModel: 'default',
-        showPerformanceMetrics: false,
-        autoTitle: true,
-        darkMode: false,
-        autoSave: true,
-        maxConversations: 100,
-        enableNotifications: true,
-      };
+      return { ...DEFAULT_SETTINGS };
     }
   }
 
@@ -314,21 +345,27 @@ export class StorageService {
   static async importData(jsonData: string): Promise<void> {
     try {
       const data = JSON.parse(jsonData);
-      
-      if (data.conversations && data.messages) {
-        // Save conversations
-        await storage.setItem(CONVERSATIONS_KEY, JSON.stringify(data.conversations));
-        
-        // Save messages for each conversation
-        for (const [conversationId, messages] of Object.entries(data.messages)) {
-          const messagesKey = MESSAGES_PREFIX + conversationId;
-          await storage.setItem(messagesKey, JSON.stringify(messages));
-        }
-        
-        console.log('Data imported successfully');
-      } else {
+
+      if (!isRecord(data) || !Array.isArray(data.conversations) || !isRecord(data.messages)) {
         throw new Error('Invalid data format');
       }
+
+      const conversations = sanitizeConversations(data.conversations);
+      const importedMessages: Record<string, Message[]> = {};
+      for (const [conversationId, messages] of Object.entries(data.messages)) {
+        if (!conversationId || !Array.isArray(messages)) {
+          throw new Error('Invalid messages format');
+        }
+        importedMessages[conversationId] = sanitizeMessages(messages);
+      }
+
+      await storage.setItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+      for (const [conversationId, messages] of Object.entries(importedMessages)) {
+        const messagesKey = MESSAGES_PREFIX + conversationId;
+        await storage.setItem(messagesKey, JSON.stringify(messages));
+      }
+
+      console.log('Data imported successfully');
     } catch (error) {
       console.error('Error importing data:', error);
       throw error;
